@@ -32,7 +32,7 @@ func TestFromEnv(t *testing.T) {
 		},
 		{
 			name: "surrounding spaces trimmed",
-			env:  map[string]string{EnvAWSRegion: " ca-central-1\n", EnvSecretsRegion: " us-east-1 "},
+			env:  map[string]string{EnvAWSRegion: " ca-central-1\n", EnvSecretsRegion: " us-east-1 "}, //nolint:gosec // G101: region values, not credentials.
 			want: Config{AWSRegion: "ca-central-1", SecretsRegion: "us-east-1"},
 		},
 	}

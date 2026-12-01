@@ -8,7 +8,7 @@ import (
 
 const (
 	EnvAWSRegion     = "AWS_REGION"
-	EnvSecretsRegion = "AGENTD_EPC_SECRETS_REGION"
+	EnvSecretsRegion = "AGENTD_EPC_SECRETS_REGION" //nolint:gosec // G101: a variable name, not a credential.
 )
 
 // ErrMissingAWSRegion is returned when AWS_REGION is unset or blank.
