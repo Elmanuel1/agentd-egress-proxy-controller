@@ -1,0 +1,70 @@
+name: go
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOLANGCI_LINT_VERSION: v2.15.0
+
+jobs:
+  checks:
+    name: gofmt, go mod tidy, go vet, go test -race, golangci-lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Any Go 1.21+ from the runner's tool cache starts the build. go.mod's toolchain line then selects the
+      # toolchain, which the go command fetches through the module proxy and checks against sum.golang.org.
+      - name: Go toolchain
+        run: |
+          bootstrap="$(find "$RUNNER_TOOL_CACHE/go" -mindepth 3 -maxdepth 3 -path '*/x64/bin' | sort -V | tail -n 1)"
+          test -n "$bootstrap"
+          export PATH="$bootstrap:$PATH"
+          echo "$bootstrap" >> "$GITHUB_PATH"
+          echo "GOTOOLCHAIN=$(go env GOVERSION)" >> "$GITHUB_ENV"
+          go version
+
+      - name: gofmt
+        run: |
+          unformatted="$("$(go env GOROOT)/bin/gofmt" -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "gofmt would change these files:" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+
+      # git status also catches a go.sum that tidy creates.
+      - name: go mod tidy
+        run: |
+          go mod tidy
+          changed="$(git status --porcelain -- go.mod go.sum)"
+          if [ -n "$changed" ]; then
+            echo "go mod tidy changed go.mod or go.sum:" >&2
+            git diff -- go.mod go.sum >&2
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test -race -count=1 ./...
+
+      # go install checks the module against sum.golang.org and builds it with the toolchain selected above.
+      - name: golangci-lint
+        run: |
+          go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
+          "$(go env GOPATH)/bin/golangci-lint" run ./...
