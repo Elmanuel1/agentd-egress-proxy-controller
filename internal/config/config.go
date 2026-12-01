@@ -11,8 +11,7 @@ const (
 	EnvSecretsRegion = "AGENTD_EPC_SECRETS_REGION"
 )
 
-// ErrMissingAWSRegion is returned when AWS_REGION is unset or blank. The region is never guessed: EKS Auto Mode
-// pods cannot reach IMDS, and a wrong region fails every secret read.
+// ErrMissingAWSRegion is returned when AWS_REGION is unset or blank.
 var ErrMissingAWSRegion = errors.New(EnvAWSRegion + " is required")
 
 type Config struct {
@@ -21,7 +20,7 @@ type Config struct {
 	SecretsRegion string
 }
 
-// FromEnv builds a Config from getenv, usually os.Getenv. A blank value counts as unset.
+// FromEnv treats a blank value as unset.
 func FromEnv(getenv func(string) string) (Config, error) {
 	region := strings.TrimSpace(getenv(EnvAWSRegion))
 	if region == "" {

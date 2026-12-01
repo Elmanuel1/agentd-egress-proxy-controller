@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"reflect"
 	"testing"
 
 	"github.com/Elmanuel1/agentd-egress-proxy-controller/internal/config"
@@ -24,8 +25,15 @@ func TestRunLogsRegions(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &line); err != nil {
 		t.Fatalf("log line %q is not one JSON object: %v", out.String(), err)
 	}
-	if line["level"] != "INFO" || line["aws_region"] != "ca-central-1" || line["secrets_region"] != "ca-central-1" {
-		t.Errorf("log line = %v, want INFO with both regions ca-central-1", line)
+	delete(line, "time")
+	want := map[string]any{
+		"level":          "INFO",
+		"msg":            "controller configured",
+		"aws_region":     "ca-central-1",
+		"secrets_region": "ca-central-1",
+	}
+	if !reflect.DeepEqual(line, want) {
+		t.Errorf("log line = %v, want %v", line, want)
 	}
 }
 
