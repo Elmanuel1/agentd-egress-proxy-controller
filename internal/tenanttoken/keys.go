@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 )
 
@@ -22,7 +23,7 @@ type KeyRing struct {
 	keys []key
 }
 
-const maxKeyIDLength = 64
+var keyID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 // ParseKeyRing parses comma-separated `<id>:<hex>` entries, each hex a 32-byte Ed25519 seed. Errors name the
 // entry by position and never quote its value.
@@ -34,8 +35,8 @@ func ParseKeyRing(value string) (*KeyRing, error) {
 		switch {
 		case !ok:
 			return nil, fmt.Errorf("entry %d is not <id>:<hex>", i+1)
-		case !validKeyID(id):
-			return nil, fmt.Errorf("entry %d has an id that is not 1 to %d of [A-Za-z0-9._-]", i+1, maxKeyIDLength)
+		case !keyID.MatchString(id):
+			return nil, fmt.Errorf("entry %d has an id that is not 1 to 64 of [A-Za-z0-9._-]", i+1)
 		case seen[id]:
 			return nil, fmt.Errorf("entry %d repeats key id %q", i+1, id)
 		}
@@ -49,19 +50,6 @@ func ParseKeyRing(value string) (*KeyRing, error) {
 	return ring, nil
 }
 
-func validKeyID(id string) bool {
-	if id == "" || len(id) > maxKeyIDLength {
-		return false
-	}
-	for _, c := range id {
-		ok := c == '.' || c == '_' || c == '-' || ('0' <= c && c <= '9') || ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z')
-		if !ok {
-			return false
-		}
-	}
-	return true
-}
-
 // IDs returns the key ids, the signing key first.
 func (r *KeyRing) IDs() []string {
 	if r == nil {
@@ -72,10 +60,6 @@ func (r *KeyRing) IDs() []string {
 		ids[i] = k.id
 	}
 	return ids
-}
-
-func (r *KeyRing) signing() key {
-	return r.keys[0]
 }
 
 func (r *KeyRing) public(id string) (ed25519.PublicKey, bool) {

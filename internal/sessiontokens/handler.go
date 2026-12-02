@@ -16,12 +16,10 @@ import (
 	"github.com/Elmanuel1/agentd-egress-proxy-controller/internal/tenanttoken"
 )
 
-// Sandboxes finds a session's live sandbox.
 type Sandboxes interface {
 	SandboxOf(sessionID string) (model.Sandbox, bool)
 }
 
-// Recorder counts each request by outcome.
 type Recorder interface {
 	SessionToken(ctx context.Context, outcome string)
 }

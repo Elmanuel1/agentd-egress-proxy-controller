@@ -3,6 +3,7 @@ package agentd
 import (
 	"context"
 	"crypto/sha256"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -14,7 +15,6 @@ const CacheTTL = 60 * time.Second
 // sweepAbove bounds the cache: past this many entries, an insert first drops the expired ones.
 const sweepAbove = 10_000
 
-// Sessions reads a session's vault ids with its work token.
 type Sessions interface {
 	Vaults(ctx context.Context, sessionID, workToken string) ([]string, error)
 }
@@ -53,11 +53,7 @@ func (c *Cache) Vaults(ctx context.Context, sessionID, workToken string) ([]stri
 	defer c.mu.Unlock()
 	now := c.now()
 	if len(c.entries) >= sweepAbove {
-		for k, e := range c.entries {
-			if !now.Before(e.expires) {
-				delete(c.entries, k)
-			}
-		}
+		maps.DeleteFunc(c.entries, func(_ [sha256.Size]byte, e cached) bool { return !now.Before(e.expires) })
 	}
 	c.entries[digest] = cached{vaults: slices.Clone(vaults), expires: now.Add(CacheTTL)}
 	return vaults, nil

@@ -29,17 +29,16 @@ type Proxies interface {
 	IsProxyPod(pair model.Pair, ip netip.Addr) bool
 }
 
-// Sandboxes finds a session's live sandbox.
 type Sandboxes interface {
 	SandboxOf(sessionID string) (model.Sandbox, bool)
 }
 
-// Credentials returns the credentials of the given vaults, with each one's rendered secrets entry.
+// Credentials returns every credential of a workspace, archived ones included, each with its rendered secrets
+// entry.
 type Credentials interface {
-	OfVaults(vaultIDs []string) ([]Credential, error)
+	OfWorkspace(workspaceID string) ([]Credential, error)
 }
 
-// Recorder counts each request by outcome.
 type Recorder interface {
 	TenantConfig(ctx context.Context, outcome string)
 }
@@ -84,13 +83,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.answer(ctx, w, http.StatusBadRequest, "bad_request", nil)
 		return
 	}
-	credentials, err := h.Credentials.OfVaults(claims.Vaults)
+	credentials, err := h.Credentials.OfWorkspace(pair.WorkspaceID)
 	if err != nil {
 		logger.WarnContext(ctx, "tenant config unavailable: credentials not read", "error", err)
 		h.answer(ctx, w, http.StatusServiceUnavailable, "unavailable", nil)
 		return
 	}
-	cfg, err := build(pair, claims.Vaults, credentials)
+	cfg, err := build(claims.Vaults, credentials)
 	if err != nil {
 		logger.ErrorContext(ctx, "tenant config not encoded", "error", err)
 		h.answer(ctx, w, http.StatusInternalServerError, "error", nil)

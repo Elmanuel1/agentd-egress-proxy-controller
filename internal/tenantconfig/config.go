@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-
-	"github.com/Elmanuel1/agentd-egress-proxy-controller/internal/model"
 )
 
 // EnvironmentVariable is the credential type the pair proxy swaps.
@@ -16,11 +14,10 @@ const EnvironmentVariable = "environment_variable"
 
 // Credential is one credential with its rendered iron-proxy secrets entry.
 type Credential struct {
-	ID          string
-	VaultID     string
-	WorkspaceID string
-	Type        string
-	Archived    bool
+	ID       string
+	VaultID  string
+	Type     string
+	Archived bool
 	// Entry is one element of iron-proxy's `secrets` array.
 	Entry json.RawMessage
 }
@@ -39,12 +36,11 @@ type hashOnly struct {
 	ConfigHash string `json:"config_hash"`
 }
 
-// build keeps the pair's workspace's unarchived environment_variable credentials of the token's vaults,
+// build keeps the unarchived environment_variable credentials of the token's vaults,
 // sorted by id so equal sets give byte-identical configs, which iron-proxy runs in one shared pipeline.
-func build(pair model.Pair, vaults []string, credentials []Credential) (config, error) {
+func build(vaults []string, credentials []Credential) (config, error) {
 	kept := slices.DeleteFunc(slices.Clone(credentials), func(c Credential) bool {
-		return c.WorkspaceID != pair.WorkspaceID || c.Type != EnvironmentVariable || c.Archived ||
-			!slices.Contains(vaults, c.VaultID)
+		return c.Type != EnvironmentVariable || c.Archived || !slices.Contains(vaults, c.VaultID)
 	})
 	slices.SortFunc(kept, func(a, b Credential) int { return cmp.Compare(a.ID, b.ID) })
 	secrets := make([]json.RawMessage, 0, len(kept))

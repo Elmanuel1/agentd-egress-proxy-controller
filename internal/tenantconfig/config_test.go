@@ -29,13 +29,13 @@ func TestTenantConfigServesTheTokensCredentials(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
-	if !slices.Equal(f.creds.asked, []string{"vlt_1", "vlt_2"}) {
-		t.Errorf("asked for vaults %v, want the token's [vlt_1 vlt_2]", f.creds.asked)
+	if f.creds.asked != "wrkspc_1" {
+		t.Errorf("asked for workspace %q, want the pair's wrkspc_1", f.creds.asked)
 	}
 	want := map[string]string{ //nolint:gosec // G101: expected JSON, not credentials.
 		"rules":      "null",
 		"transforms": "null",
-		// Sorted by id; archived, foreign-workspace, other-type and other-vault credentials left out.
+		// Sorted by id; archived, other-type and other-vault credentials left out.
 		"secrets": `[{"id":"cred_a"},{"id":"cred_c"}]`,
 	}
 	for key, value := range want {
@@ -75,14 +75,14 @@ func TestTenantConfigHashOnly(t *testing.T) {
 }
 
 func TestTenantConfigEqualSetsShareOneConfig(t *testing.T) {
-	a, _ := build(pair, []string{"vlt_1"}, []Credential{cred("cred_b", "vlt_1", "wrkspc_1", EnvironmentVariable, false),
-		cred("cred_a", "vlt_1", "wrkspc_1", EnvironmentVariable, false)})
-	b, _ := build(pair, []string{"vlt_1"}, []Credential{cred("cred_a", "vlt_1", "wrkspc_1", EnvironmentVariable, false),
-		cred("cred_b", "vlt_1", "wrkspc_1", EnvironmentVariable, false)})
+	a, _ := build([]string{"vlt_1"}, []Credential{cred("cred_b", "vlt_1", EnvironmentVariable, false),
+		cred("cred_a", "vlt_1", EnvironmentVariable, false)})
+	b, _ := build([]string{"vlt_1"}, []Credential{cred("cred_a", "vlt_1", EnvironmentVariable, false),
+		cred("cred_b", "vlt_1", EnvironmentVariable, false)})
 	if a.ConfigHash != b.ConfigHash {
 		t.Error("the same credentials in another order give another config")
 	}
-	empty, _ := build(pair, []string{"vlt_1"}, nil)
+	empty, _ := build([]string{"vlt_1"}, nil)
 	if body, _ := json.Marshal(empty); !strings.Contains(string(body), `"secrets":[]`) {
 		t.Errorf("no credentials: body %s, want an empty secrets array", body)
 	}

@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -67,5 +68,19 @@ func TestCacheKeysOnSessionToo(t *testing.T) {
 	_, _ = cache.Vaults(context.Background(), "sesn_01ZZZZZZZZZZZZZZZZZZZZZZ", "tok")
 	if next.calls != 2 {
 		t.Errorf("agentd calls = %d, want 2 (a token's answer is not reused for another session)", next.calls)
+	}
+}
+
+func TestCacheDropsExpiredAnswersWhenFull(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	cache := NewCache(&countingSessions{vaults: []string{"vlt_1"}}, func() time.Time { return now })
+	for i := range sweepAbove {
+		_, _ = cache.Vaults(context.Background(), session, fmt.Sprint("old-", i))
+	}
+	now = now.Add(CacheTTL)
+	_, _ = cache.Vaults(context.Background(), session, "fresh-1")
+	_, _ = cache.Vaults(context.Background(), session, "fresh-2")
+	if len(cache.entries) != 2 {
+		t.Errorf("entries = %d, want 2 (the expired ones dropped once the cache is full)", len(cache.entries))
 	}
 }

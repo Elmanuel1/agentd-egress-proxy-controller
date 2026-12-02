@@ -51,24 +51,25 @@ func (s sandboxes) SandboxOf(id string) (model.Sandbox, bool) {
 
 type fakeCredentials struct {
 	err   error
-	asked []string
+	asked string
+	extra []Credential
 }
 
-func cred(id, vault, workspace, typ string, archived bool) Credential {
-	return Credential{ID: id, VaultID: vault, WorkspaceID: workspace, Type: typ, Archived: archived,
-		Entry: []byte(`{"id":"` + id + `"}`)}
+func cred(id, vault, typ string, archived bool) Credential {
+	return Credential{ID: id, VaultID: vault, Type: typ, Archived: archived, Entry: []byte(`{"id":"` + id + `"}`)}
 }
 
-func (f *fakeCredentials) OfVaults(vaults []string) ([]Credential, error) {
-	f.asked = vaults
-	return []Credential{
-		cred("cred_c", "vlt_1", "wrkspc_1", EnvironmentVariable, false),
-		cred("cred_a", "vlt_2", "wrkspc_1", EnvironmentVariable, false),
-		cred("cred_archived", "vlt_1", "wrkspc_1", EnvironmentVariable, true),
-		cred("cred_foreign", "vlt_1", "wrkspc_9", EnvironmentVariable, false),
-		cred("cred_oauth", "vlt_1", "wrkspc_1", "mcp_oauth", false),
-		cred("cred_other_vault", "vlt_3", "wrkspc_1", EnvironmentVariable, false),
-	}, f.err
+// OfWorkspace returns wrkspc_1's credentials: two that the token's vaults (vlt_1, vlt_2) select, and an
+// archived one, an OAuth one and one in vault vlt_3 that they do not.
+func (f *fakeCredentials) OfWorkspace(workspaceID string) ([]Credential, error) {
+	f.asked = workspaceID
+	return append([]Credential{
+		cred("cred_c", "vlt_1", EnvironmentVariable, false),
+		cred("cred_a", "vlt_2", EnvironmentVariable, false),
+		cred("cred_archived", "vlt_1", EnvironmentVariable, true),
+		cred("cred_oauth", "vlt_1", "mcp_oauth", false),
+		cred("cred_other_vault", "vlt_3", EnvironmentVariable, false),
+	}, f.extra...), f.err
 }
 
 type outcomes []string
@@ -129,6 +130,7 @@ func TestTenantConfigRefusals(t *testing.T) {
 		name       string
 		req        *http.Request
 		credErr    error
+		extra      []Credential
 		wantStatus int
 		outcome    string
 	}{
@@ -144,11 +146,13 @@ func TestTenantConfigRefusals(t *testing.T) {
 		{name: "session whose sandbox is in another pair", req: post(proxyKey, f.token(t, elsewise, pair, 2*time.Hour), proxyPod+":5000", `{}`), wantStatus: 403, outcome: "tenant_refused"},
 		{name: "body not JSON", req: post(proxyKey, good, proxyPod+":5000", `config`), wantStatus: 400, outcome: "bad_request"},
 		{name: "credentials not readable", req: post(proxyKey, good, proxyPod+":5000", `{}`), credErr: errors.New("cache not synced"), wantStatus: 503, outcome: "unavailable"},
+		{name: "a rendered entry that is not JSON", req: post(proxyKey, good, proxyPod+":5000", `{}`), wantStatus: 500, outcome: "error",
+			extra: []Credential{{ID: "cred_bad", VaultID: "vlt_1", Type: EnvironmentVariable, Entry: []byte("{")}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			*f.rec = nil
-			f.creds.err = tt.credErr
+			f.creds.err, f.creds.extra = tt.credErr, tt.extra
 			w := httptest.NewRecorder()
 			f.h.ServeHTTP(w, tt.req)
 			if w.Code != tt.wantStatus {

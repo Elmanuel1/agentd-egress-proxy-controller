@@ -90,6 +90,7 @@ func TestVerifyRefusals(t *testing.T) {
 		now      time.Time
 	}{
 		{name: "not a JWT", raw: "abc"},
+		{name: "header not base64 JSON", raw: "!!." + parts[1] + "." + parts[2]},
 		{name: "alg none", raw: forge(t, map[string]any{"alg": "none", "kid": "k1"}, claimsOf(t, parts[1]), nil)},
 		{name: "alg HS256", raw: forge(t, map[string]any{"alg": "HS256", "kid": "k1"}, claimsOf(t, parts[1]), hs256)},
 		{name: "unknown kid", raw: forge(t, map[string]any{"alg": "EdDSA", "kid": "k9"}, claimsOf(t, parts[1]), nil)},
@@ -157,6 +158,6 @@ func resign(t *testing.T, r *KeyRing, edit func(map[string]any)) string {
 	parts := strings.Split(signWith(t, "k1:"+seedA), ".")
 	c := claimsOf(t, parts[1])
 	edit(c)
-	k := r.signing()
+	k := r.keys[0]
 	return forge(t, map[string]any{"alg": "EdDSA", "kid": k.id}, c, func(b []byte) []byte { return ed25519.Sign(k.private, b) })
 }

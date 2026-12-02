@@ -20,15 +20,17 @@ with status 1 when the configuration is invalid.
 |---|---|---|---|
 | `AWS_REGION` | yes | none | The AWS region the controller runs in. The controller refuses to start without it: the region is never guessed, because EKS Auto Mode pods cannot reach IMDS. |
 | `AGENTD_EPC_SECRETS_REGION` | no | `AWS_REGION` | The region of agentd's credential secrets in AWS Secrets Manager, written into each proxy's secret sources. |
-| `AGENTD_EPC_TOKEN_KEYS` | no | none | Comma-separated `<id>:<hex>` entries, each hex a 32-byte Ed25519 seed. The first key signs session tokens; every key verifies, so a new key goes first and the old one stays until its tokens expire. Unset, the session-token and tenant-config endpoints are off. The controller refuses to start on a malformed entry, naming the variable and the entry's position, never its value. Logs show key ids only. |
+| `AGENTD_EPC_TOKEN_KEYS` | no | none | Comma-separated `<id>:<hex>` entries, each hex a 32-byte Ed25519 seed. The first key signs session tokens; every key verifies, so a new key goes first and the old one stays until its tokens expire. The session-token and tenant-config endpoints need it. The controller refuses to start on a malformed entry, naming the variable and the entry's position, never its value. Logs show key ids only. |
 | `AGENTD_EPC_AGENTD_URL` | with `AGENTD_EPC_TOKEN_KEYS` | none | agentd's base URL, `https` only, with no user, query or fragment. The controller refuses to start on any other form. |
+| `AGENTD_EPC_AGENTD_CA_FILE` | with `AGENTD_EPC_TOKEN_KEYS` | none | A PEM file with the CA that signs agentd's certificate. The controller trusts that CA alone for agentd, and refuses to start when the file is missing or holds no certificate. |
 | `AGENTD_EPC_SESSION_TOKEN_TTL` | no | `1h` | How long a session token lives, from `1m` to `24h` (iron-proxy refuses tokens that live longer). |
 
 ## Endpoints
 
 A sandbox's relay trades its session's credentials for a session token, and the pair's iron-proxy, in tenancy mode,
 asks the controller for that session's credentials. Each endpoint has its own TLS 1.3 port and serves only its own
-route.
+route. The binary does not start these servers or an OTLP meter provider yet: they need the sandbox, proxy and
+credential lookups that the Kubernetes caches provide.
 
 | Port | Route | Caller | Answers |
 |---|---|---|---|
@@ -44,7 +46,7 @@ by credential id, so sessions with the same credentials share one iron-proxy pip
 
 ## Signals
 
-The controller exports these OTLP metrics and picks no backend. Thresholds for any backend:
+The endpoints record these OTLP metrics on the meter provider they are given and pick no backend. Thresholds for any backend:
 
 | Metric | Attributes | Threshold |
 |---|---|---|

@@ -16,18 +16,9 @@ const (
 	TenantConfigRoute  = "POST /v1/tenant-config"
 )
 
-// SessionTokens returns the server for sandbox pods. getCertificate serves the controller's certificate, so a
-// renewed certificate is picked up without a restart.
-func SessionTokens(handler http.Handler, getCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)) *http.Server {
-	return server(SessionTokensAddr, SessionTokensRoute, handler, getCertificate)
-}
-
-// TenantConfig returns the server for pair proxy pods.
-func TenantConfig(handler http.Handler, getCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)) *http.Server {
-	return server(TenantConfigAddr, TenantConfigRoute, handler, getCertificate)
-}
-
-func server(addr, route string, handler http.Handler, getCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)) *http.Server {
+// Server serves handler on route only. getCertificate serves the controller's certificate, so a renewed
+// certificate is picked up without a restart.
+func Server(addr, route string, handler http.Handler, getCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)) *http.Server {
 	mux := http.NewServeMux()
 	mux.Handle(route, handler)
 	return &http.Server{

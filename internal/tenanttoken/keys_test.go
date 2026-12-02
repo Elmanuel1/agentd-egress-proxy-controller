@@ -25,7 +25,7 @@ func TestParseKeyRing(t *testing.T) {
 	if got := ring.IDs(); !slices.Equal(got, []string{"k2", "k1"}) {
 		t.Errorf("IDs() = %v, want [k2 k1]", got)
 	}
-	if got := ring.signing().id; got != "k2" {
+	if got := ring.keys[0].id; got != "k2" {
 		t.Errorf("signing key = %q, want the first, k2", got)
 	}
 }
@@ -70,7 +70,7 @@ func TestKeyRingShowsIDsOnly(t *testing.T) {
 		fmt.Sprint(ring), fmt.Sprintf("%v %+v %#v %s %q", ring, ring, ring, ring, ring),
 		fmt.Sprintf("%+v %#v", holder{ring}, holder{ring}), logged.String(),
 	}
-	private := ring.signing().private
+	private := ring.keys[0].private
 	secrets := []string{seedA[:16], fmt.Sprintf("%x", private[:8])}
 	for _, out := range outputs {
 		if !strings.Contains(out, "k1") {

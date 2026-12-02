@@ -3,6 +3,8 @@ package agentd
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,19 +27,18 @@ type Recorder interface {
 	AgentdCall(ctx context.Context, result string, took time.Duration)
 }
 
-// Client calls GET /v1/sessions/{id} on one https agentd base URL, never following a redirect.
+// Client calls GET /v1/sessions/{id} on agentd, never following a redirect.
 type Client struct {
 	base     *url.URL
 	http     *http.Client
 	recorder Recorder
 }
 
-func NewClient(base *url.URL, timeout time.Duration, recorder Recorder) (*Client, error) {
-	if base == nil || base.Scheme != "https" || base.Host == "" {
-		return nil, errors.New("the agentd URL must be https with a host")
-	}
+// NewClient trusts only roots, the CA that signs agentd's certificate.
+func NewClient(base *url.URL, roots *x509.CertPool, timeout time.Duration, recorder Recorder) *Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
+	transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	return &Client{
 		base:     base,
 		recorder: recorder,
@@ -46,7 +47,7 @@ func NewClient(base *url.URL, timeout time.Duration, recorder Recorder) (*Client
 			Timeout:       timeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
-	}, nil
+	}
 }
 
 // Vaults returns the session's vault ids, read with its work token. It returns ErrRefused when agentd refuses

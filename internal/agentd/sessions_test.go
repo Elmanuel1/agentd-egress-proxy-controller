@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -20,15 +21,12 @@ func (r *results) AgentdCall(_ context.Context, result string, _ time.Duration) 
 	r.got = append(r.got, result)
 }
 
-func client(t *testing.T, srv *httptest.Server, timeout time.Duration, rec Recorder) *Client {
-	t.Helper()
+// client trusts only the test server's certificate.
+func client(srv *httptest.Server, timeout time.Duration, rec Recorder) *Client {
 	base, _ := url.Parse(srv.URL)
-	c, err := NewClient(base, timeout, rec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.http.Transport = srv.Client().Transport
-	return c
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	return NewClient(base, roots, timeout, rec)
 }
 
 func TestVaults(t *testing.T) {
@@ -72,7 +70,7 @@ func TestVaults(t *testing.T) {
 			}))
 			defer srv.Close()
 			rec := &results{}
-			got, err := client(t, srv, 200*time.Millisecond, rec).Vaults(context.Background(), session, "work-token")
+			got, err := client(srv, 200*time.Millisecond, rec).Vaults(context.Background(), session, "work-token")
 			seen := <-requests
 			switch {
 			case errors.Is(tt.wantErr, errAny) && err == nil, !errors.Is(tt.wantErr, errAny) && !errors.Is(err, tt.wantErr):
@@ -103,14 +101,16 @@ func answer(status int, body string) http.HandlerFunc {
 	}
 }
 
-func TestNewClientRefusesPlainHTTP(t *testing.T) {
-	for _, raw := range []string{"http://agentd.agentd.svc", "https://", "ftp://agentd"} {
-		base, _ := url.Parse(raw)
-		if _, err := NewClient(base, time.Second, &results{}); err == nil {
-			t.Errorf("NewClient(%q) error = nil, want a refusal", raw)
-		}
+func TestClientTrustsOnlyItsRoots(t *testing.T) {
+	srv := httptest.NewTLSServer(answer(200, `{"vault_ids":[]}`))
+	defer srv.Close()
+	base, _ := url.Parse(srv.URL)
+	rec := &results{}
+	_, err := NewClient(base, x509.NewCertPool(), time.Second, rec).Vaults(context.Background(), session, "tok")
+	if err == nil || errors.Is(err, ErrRefused) {
+		t.Fatalf("Vaults() error = %v, want a TLS failure against a server signed by another CA", err)
 	}
-	if _, err := NewClient(nil, time.Second, &results{}); err == nil {
-		t.Error("NewClient(nil) error = nil, want a refusal")
+	if !slices.Equal(rec.got, []string{"error"}) {
+		t.Errorf("recorded %v, want [error]", rec.got)
 	}
 }

@@ -22,7 +22,6 @@ const MaxTTL = 24 * time.Hour
 
 const algorithm = "EdDSA"
 
-// Claims are a session token's claims.
 type Claims struct {
 	Issuer    string   `json:"iss"`
 	Subject   string   `json:"sub"`
@@ -57,7 +56,7 @@ func (r *KeyRing) Sign(sessionID string, pair model.Pair, vaults []string, now t
 		ExpiresAt: now.Add(ttl).Unix(),
 		ID:        hex.EncodeToString(jti),
 	}
-	k := r.signing()
+	k := r.keys[0]
 	h, err := json.Marshal(header{Alg: algorithm, Typ: "JWT", Kid: k.id})
 	if err != nil {
 		return "", Claims{}, fmt.Errorf("encoding header: %w", err)

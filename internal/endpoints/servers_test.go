@@ -17,8 +17,8 @@ func TestEachServerServesOnlyItsRouteOverTLS13(t *testing.T) {
 		path  string
 		other string
 	}{
-		{name: "session tokens", srv: SessionTokens(ok, nil), addr: ":8443", path: "/v1/session-tokens", other: "/v1/tenant-config"},
-		{name: "tenant config", srv: TenantConfig(ok, nil), addr: ":8444", path: "/v1/tenant-config", other: "/v1/session-tokens"},
+		{name: "session tokens", srv: Server(SessionTokensAddr, SessionTokensRoute, ok, nil), addr: ":8443", path: "/v1/session-tokens", other: "/v1/tenant-config"},
+		{name: "tenant config", srv: Server(TenantConfigAddr, TenantConfigRoute, ok, nil), addr: ":8444", path: "/v1/tenant-config", other: "/v1/session-tokens"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

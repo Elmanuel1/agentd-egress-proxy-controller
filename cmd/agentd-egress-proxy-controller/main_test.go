@@ -3,9 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io"
 	"log/slog"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -55,12 +59,19 @@ func TestRunRefusesMissingAWSRegion(t *testing.T) {
 
 func TestRunLogsTokenKeyIDsOnly(t *testing.T) {
 	const seed = "0101010101010101010101010101010101010101010101010101010101010101"
+	srv := httptest.NewTLSServer(nil)
+	srv.Close()
+	ca := filepath.Join(t.TempDir(), "ca.crt")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var out bytes.Buffer
 	getenv := func(key string) string {
 		return map[string]string{
-			config.EnvAWSRegion: "ca-central-1",
-			config.EnvTokenKeys: "k1:" + seed,
-			config.EnvAgentdURL: "https://agentd.agentd.svc",
+			config.EnvAWSRegion:    "ca-central-1",
+			config.EnvTokenKeys:    "k1:" + seed,
+			config.EnvAgentdURL:    "https://agentd.agentd.svc",
+			config.EnvAgentdCAFile: ca,
 		}[key]
 	}
 
