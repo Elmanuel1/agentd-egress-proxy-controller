@@ -71,7 +71,12 @@ func TestVaults(t *testing.T) {
 			defer srv.Close()
 			rec := &results{}
 			got, err := client(srv, 200*time.Millisecond, rec).Vaults(context.Background(), session, "work-token")
-			seen := <-requests
+			var seen *http.Request
+			select {
+			case seen = <-requests:
+			case <-time.After(5 * time.Second):
+				t.Fatal("agentd saw no request")
+			}
 			switch {
 			case errors.Is(tt.wantErr, errAny) && err == nil, !errors.Is(tt.wantErr, errAny) && !errors.Is(err, tt.wantErr):
 				t.Fatalf("Vaults() error = %v, want %v", err, tt.wantErr)

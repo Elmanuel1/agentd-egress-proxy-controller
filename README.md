@@ -34,7 +34,7 @@ credential lookups that the Kubernetes caches provide.
 
 | Port | Route | Caller | Answers |
 |---|---|---|---|
-| 8443 | `POST /v1/session-tokens` | the sandbox pod of the session, with `Authorization: Basic <session id>:<work token>` | 200 with `{"access_token", "issued_token_type", "token_type": "Bearer", "expires_in"}` (RFC 8693); 401 for missing or malformed credentials or a token agentd refuses; 403 when the caller is not the session's sandbox pod; 503 when agentd cannot answer. |
+| 8443 | `POST /v1/session-tokens` | the sandbox pod of the session, with `Authorization: Basic base64(<session id>:<work token>)` (RFC 7617) | 200 with `{"access_token", "issued_token_type", "token_type": "Bearer", "expires_in"}` (RFC 8693); 401 for missing or malformed credentials or a token agentd refuses; 403 when the caller is not the session's sandbox pod; 503 when agentd cannot answer. |
 | 8444 | `POST /v1/tenant-config` | a pair's iron-proxy pod, with `Authorization: Bearer <pair proxy key>`, `X-Iron-Tenant-Token: <session token>` and `{"config_hash": "..."}` | 200 with the session's secrets entries and `rules` and `transforms` null, or only `config_hash` when it matches; 401 for an unknown proxy key or a pod that is not that pair's proxy; 403 for a token that fails its checks or a session with no live sandbox in the pair. |
 
 The session token is an EdDSA JWT with header `kid`, and claims `iss` `agentd-epc`, `aud`

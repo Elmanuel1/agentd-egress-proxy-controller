@@ -12,7 +12,8 @@ import (
 // CacheTTL is how long an answer from agentd is reused (agentd EG-2: at most 60 s).
 const CacheTTL = 60 * time.Second
 
-// sweepAbove bounds the cache: past this many entries, an insert first drops the expired ones.
+// sweepAbove bounds the cache: at this many entries, an insert first drops the expired ones, and is not kept
+// when none had expired.
 const sweepAbove = 10_000
 
 type Sessions interface {
@@ -55,6 +56,8 @@ func (c *Cache) Vaults(ctx context.Context, sessionID, workToken string) ([]stri
 	if len(c.entries) >= sweepAbove {
 		maps.DeleteFunc(c.entries, func(_ [sha256.Size]byte, e cached) bool { return !now.Before(e.expires) })
 	}
-	c.entries[digest] = cached{vaults: slices.Clone(vaults), expires: now.Add(CacheTTL)}
+	if len(c.entries) < sweepAbove {
+		c.entries[digest] = cached{vaults: slices.Clone(vaults), expires: now.Add(CacheTTL)}
+	}
 	return vaults, nil
 }

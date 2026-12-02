@@ -86,6 +86,24 @@ func TestCacheDropsExpiredAnswersWhenFull(t *testing.T) {
 	}
 }
 
+func TestCacheKeepsNoNewAnswerWhenFullOfLiveOnes(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	next := &countingSessions{vaults: []string{"vlt_1"}}
+	cache := NewCache(next, func() time.Time { return now })
+	for i := range sweepAbove {
+		_, _ = cache.Vaults(context.Background(), session, fmt.Sprint("live-", i))
+	}
+	_, _ = cache.Vaults(context.Background(), session, "extra")
+	got, err := cache.Vaults(context.Background(), session, "extra")
+	if err != nil || !slices.Equal(got, []string{"vlt_1"}) {
+		t.Fatalf("Vaults() = %v, %v; want agentd's answer", got, err)
+	}
+	if len(cache.entries) != sweepAbove || next.calls != sweepAbove+2 {
+		t.Errorf("entries = %d, agentd calls = %d; want %d, %d (the extra answer is not kept)",
+			len(cache.entries), next.calls, sweepAbove, sweepAbove+2)
+	}
+}
+
 func TestCacheAsksAgainAfterExpiry(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	next := &countingSessions{vaults: []string{"vlt_1"}}
