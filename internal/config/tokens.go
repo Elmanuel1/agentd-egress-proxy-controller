@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"crypto/x509"
 	"fmt"
 	"net/url"
@@ -31,14 +32,11 @@ type Tokens struct {
 }
 
 func tokensFromEnv(getenv func(string) string) (Tokens, error) {
-	tokens := Tokens{TTL: DefaultSessionTokenTTL}
-	if raw := strings.TrimSpace(getenv(EnvSessionTokenTTL)); raw != "" {
-		ttl, err := time.ParseDuration(raw)
-		if err != nil || ttl < time.Minute || ttl > tenanttoken.MaxTTL {
-			return Tokens{}, fmt.Errorf("%s must be a duration from 1m to %s", EnvSessionTokenTTL, tenanttoken.MaxTTL)
-		}
-		tokens.TTL = ttl
+	ttl, err := time.ParseDuration(cmp.Or(strings.TrimSpace(getenv(EnvSessionTokenTTL)), DefaultSessionTokenTTL.String()))
+	if err != nil || ttl < time.Minute || ttl > tenanttoken.MaxTTL {
+		return Tokens{}, fmt.Errorf("%s must be a duration from 1m to %s", EnvSessionTokenTTL, tenanttoken.MaxTTL)
 	}
+	tokens := Tokens{TTL: ttl}
 	rawKeys := strings.TrimSpace(getenv(EnvTokenKeys))
 	if rawKeys == "" {
 		return tokens, nil

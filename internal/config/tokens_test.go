@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/x509"
 	"encoding/pem"
 	"net/http/httptest"
 	"os"
@@ -27,31 +28,35 @@ func writeFile(t *testing.T, name string, data []byte) string {
 	return path
 }
 
-func caFile(t *testing.T) string {
+func caFile(t *testing.T) (string, []byte) {
 	t.Helper()
 	srv := httptest.NewTLSServer(nil)
 	defer srv.Close()
-	return writeFile(t, "ca.crt", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}))
+	data := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
+	return writeFile(t, "ca.crt", data), data
 }
 
 func TestTokensFromEnv(t *testing.T) {
+	path, data := caFile(t)
 	cfg, err := FromEnv(withRegion(map[string]string{
 		EnvTokenKeys:       "k2:" + seed + ",k1:" + seed,
 		EnvAgentdURL:       "https://agentd.agentd.svc:8443",
-		EnvAgentdCAFile:    caFile(t),
+		EnvAgentdCAFile:    path,
 		EnvSessionTokenTTL: "30m",
 	}))
 	if err != nil {
 		t.Fatalf("FromEnv() error = %v", err)
 	}
+	want := x509.NewCertPool()
+	want.AppendCertsFromPEM(data)
 	if !slices.Equal(cfg.Tokens.Keys.IDs(), []string{"k2", "k1"}) || cfg.Tokens.TTL != 30*time.Minute ||
-		cfg.Tokens.AgentdURL.String() != "https://agentd.agentd.svc:8443" || cfg.Tokens.AgentdCAs == nil {
+		cfg.Tokens.AgentdURL.String() != "https://agentd.agentd.svc:8443" || !cfg.Tokens.AgentdCAs.Equal(want) {
 		t.Errorf("Tokens = %+v", cfg.Tokens)
 	}
 }
 
 func TestTokensFromEnvRefusals(t *testing.T) {
-	ca := caFile(t)
+	ca, _ := caFile(t)
 	notPEM := writeFile(t, "ca.txt", []byte("not a certificate"))
 	keys := func(extra map[string]string) map[string]string {
 		values := map[string]string{EnvTokenKeys: "k1:" + seed, EnvAgentdURL: "https://agentd", EnvAgentdCAFile: ca}
