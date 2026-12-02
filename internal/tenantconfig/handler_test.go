@@ -19,11 +19,13 @@ import (
 )
 
 const (
-	session  = "sesn_01ABCDEFGHIJKLMNOPQRSTUV"
-	deleted  = "sesn_01DELETEDDELETEDDELETED"
-	elsewise = "sesn_01OTHERPAIROTHERPAIROTH"
-	proxyKey = "proxy-key-pair-1"
-	proxyPod = "10.0.4.2"
+	session   = "sesn_01ABCDEFGHIJKLMNOPQRSTUV"
+	deleted   = "sesn_01DELETEDDELETEDDELETED"
+	elsewise  = "sesn_01OTHERPAIROTHERPAIROTH"
+	proxyKey  = "proxy-key-pair-1"
+	proxyPod  = "10.0.4.2"
+	proxyKey2 = "proxy-key-pair-2"
+	proxyPod2 = "10.0.4.9"
 )
 
 var (
@@ -32,14 +34,22 @@ var (
 	now   = time.Unix(1_800_000_000, 0)
 )
 
+// fakeProxies knows two pairs, each with its own key and proxy pod.
 type fakeProxies struct{}
 
 func (fakeProxies) PairOfKey(d [sha256.Size]byte) (model.Pair, bool) {
-	return pair, d == sha256.Sum256([]byte(proxyKey))
+	switch d {
+	case sha256.Sum256([]byte(proxyKey)):
+		return pair, true
+	case sha256.Sum256([]byte(proxyKey2)):
+		return pair2, true
+	}
+	return model.Pair{}, false
 }
 
 func (fakeProxies) IsProxyPod(p model.Pair, ip netip.Addr) bool {
-	return p == pair && ip == netip.MustParseAddr(proxyPod)
+	pods := map[model.Pair]netip.Addr{pair: netip.MustParseAddr(proxyPod), pair2: netip.MustParseAddr(proxyPod2)}
+	return pods[p] == ip
 }
 
 type sandboxes map[string]model.Sandbox
@@ -137,6 +147,9 @@ func TestTenantConfigRefusals(t *testing.T) {
 		{name: "no proxy key", req: post("", good, proxyPod+":5000", `{}`), wantStatus: 401, outcome: "proxy_refused"},
 		{name: "unknown proxy key", req: post("other-key", good, proxyPod+":5000", `{}`), wantStatus: 401, outcome: "proxy_refused"},
 		{name: "key from a pod that is not the pair's proxy", req: post(proxyKey, good, "10.0.3.7:5000", `{}`), wantStatus: 401, outcome: "proxy_refused"},
+		{name: "pair 1's key from pair 2's proxy pod", req: post(proxyKey, good, proxyPod2+":5000", `{}`), wantStatus: 401, outcome: "proxy_refused"},
+		{name: "pair 2's proxy with a pair 1 token", req: post(proxyKey2, good, proxyPod2+":5000", `{}`), wantStatus: 403, outcome: "tenant_refused"},
+		{name: "tampered signature", req: post(proxyKey, parts[0]+"."+parts[1]+"."+strings.Repeat("A", len(parts[2])), proxyPod+":5000", `{}`), wantStatus: 403, outcome: "tenant_refused"},
 		{name: "no tenant token", req: post(proxyKey, "", proxyPod+":5000", `{}`), wantStatus: 403, outcome: "tenant_refused"},
 		{name: "alg none", req: post(proxyKey, `eyJhbGciOiJub25lIiwia2lkIjoiazEifQ.`+parts[1]+`.`, proxyPod+":5000", `{}`), wantStatus: 403, outcome: "tenant_refused"},
 		{name: "alg HS256", req: post(proxyKey, `eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIn0.`+parts[1]+`.`+parts[2], proxyPod+":5000", `{}`), wantStatus: 403, outcome: "tenant_refused"},

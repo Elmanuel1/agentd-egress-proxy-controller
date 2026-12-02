@@ -94,6 +94,8 @@ func TestVerifyRefusals(t *testing.T) {
 		{name: "alg none", raw: forge(t, map[string]any{"alg": "none", "kid": "k1"}, claimsOf(t, parts[1]), nil)},
 		{name: "alg HS256", raw: forge(t, map[string]any{"alg": "HS256", "kid": "k1"}, claimsOf(t, parts[1]), hs256)},
 		{name: "unknown kid", raw: forge(t, map[string]any{"alg": "EdDSA", "kid": "k9"}, claimsOf(t, parts[1]), nil)},
+		{name: "tampered signature", raw: parts[0] + "." + parts[1] + "." + flipFirst(parts[2])},
+		{name: "expires more than 24 h ahead", raw: resign(t, r, func(c map[string]any) { c["exp"] = start.Add(MaxTTL + time.Minute).Unix() })},
 		{name: "tampered claims", raw: parts[0] + "." + segment([]byte(`{"iss":"agentd-epc"}`)) + "." + parts[2]},
 		{name: "signed by a key not in the ring", raw: signWith(t, "k1:"+seedB)},
 		{name: "wrong audience", raw: good, audience: "wrkspc_1/env_2"},
@@ -160,4 +162,12 @@ func resign(t *testing.T, r *KeyRing, edit func(map[string]any)) string {
 	edit(c)
 	k := r.keys[0]
 	return forge(t, map[string]any{"alg": "EdDSA", "kid": k.id}, c, func(b []byte) []byte { return ed25519.Sign(k.private, b) })
+}
+
+// flipFirst changes the first character of a base64url segment, so the decoded bytes differ.
+func flipFirst(s string) string {
+	if s[0] == 'A' {
+		return "B" + s[1:]
+	}
+	return "A" + s[1:]
 }

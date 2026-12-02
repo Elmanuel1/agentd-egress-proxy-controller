@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -52,7 +53,7 @@ func TestCacheKeepsNoRefusal(t *testing.T) {
 	next := &countingSessions{err: ErrRefused}
 	cache := NewCache(next, time.Now)
 	for range 2 {
-		if _, err := cache.Vaults(context.Background(), session, "tok"); err != ErrRefused { //nolint:errorlint // the cache returns the error unwrapped.
+		if _, err := cache.Vaults(context.Background(), session, "tok"); !errors.Is(err, ErrRefused) {
 			t.Fatalf("Vaults() error = %v, want ErrRefused", err)
 		}
 	}
@@ -82,5 +83,24 @@ func TestCacheDropsExpiredAnswersWhenFull(t *testing.T) {
 	_, _ = cache.Vaults(context.Background(), session, "fresh-2")
 	if len(cache.entries) != 2 {
 		t.Errorf("entries = %d, want 2 (the expired ones dropped once the cache is full)", len(cache.entries))
+	}
+}
+
+func TestCacheAsksAgainAfterExpiry(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	next := &countingSessions{vaults: []string{"vlt_1"}}
+	cache := NewCache(next, func() time.Time { return now })
+	_, _ = cache.Vaults(context.Background(), session, "tok")
+	next.err = ErrRefused
+	now = now.Add(CacheTTL - time.Second)
+	if _, err := cache.Vaults(context.Background(), session, "tok"); err != nil {
+		t.Fatalf("within 60 s: error = %v, want the cached answer", err)
+	}
+	now = now.Add(time.Second)
+	if _, err := cache.Vaults(context.Background(), session, "tok"); !errors.Is(err, ErrRefused) {
+		t.Errorf("after 60 s: error = %v, want agentd's refusal", err)
+	}
+	if next.calls != 2 {
+		t.Errorf("agentd calls = %d, want 2", next.calls)
 	}
 }

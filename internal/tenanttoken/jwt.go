@@ -72,7 +72,8 @@ func (r *KeyRing) Sign(sessionID string, pair model.Pair, vaults []string, now t
 // ErrInvalid is returned for every token that fails a check; the wrapped reason never quotes the token.
 var ErrInvalid = errors.New("invalid session token")
 
-// Verify checks the token's signature (EdDSA by the key its `kid` names), issuer, audience, subject and expiry.
+// Verify checks the token's signature (EdDSA by the key its `kid` names), issuer, audience, subject, and an
+// expiry in the next MaxTTL.
 func (r *KeyRing) Verify(raw, audience string, now time.Time) (Claims, error) {
 	parts := strings.Split(raw, ".")
 	if len(parts) != 3 {
@@ -106,6 +107,8 @@ func (r *KeyRing) Verify(raw, audience string, now time.Time) (Claims, error) {
 		return Claims{}, fmt.Errorf("%w: subject", ErrInvalid)
 	case now.Unix() >= c.ExpiresAt:
 		return Claims{}, fmt.Errorf("%w: expired", ErrInvalid)
+	case c.ExpiresAt > now.Add(MaxTTL).Unix():
+		return Claims{}, fmt.Errorf("%w: lifetime exceeds %s", ErrInvalid, MaxTTL)
 	}
 	return c, nil
 }
