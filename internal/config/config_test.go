@@ -5,6 +5,9 @@ import (
 	"testing"
 )
 
+// noTokens is the token config with every token variable unset.
+var noTokens = Tokens{TTL: DefaultSessionTokenTTL}
+
 func env(values map[string]string) func(string) string {
 	return func(key string) string { return values[key] }
 }
@@ -18,22 +21,22 @@ func TestFromEnv(t *testing.T) {
 		{
 			name: "secrets region defaults to AWS_REGION",
 			env:  map[string]string{EnvAWSRegion: "ca-central-1"},
-			want: Config{AWSRegion: "ca-central-1", SecretsRegion: "ca-central-1"},
+			want: Config{AWSRegion: "ca-central-1", SecretsRegion: "ca-central-1", Tokens: noTokens},
 		},
 		{
 			name: "blank secrets region defaults to AWS_REGION",
 			env:  map[string]string{EnvAWSRegion: "ca-central-1", EnvSecretsRegion: "  "},
-			want: Config{AWSRegion: "ca-central-1", SecretsRegion: "ca-central-1"},
+			want: Config{AWSRegion: "ca-central-1", SecretsRegion: "ca-central-1", Tokens: noTokens},
 		},
 		{
 			name: "secrets region set",
 			env:  map[string]string{EnvAWSRegion: "ca-central-1", EnvSecretsRegion: "us-east-1"},
-			want: Config{AWSRegion: "ca-central-1", SecretsRegion: "us-east-1"},
+			want: Config{AWSRegion: "ca-central-1", SecretsRegion: "us-east-1", Tokens: noTokens},
 		},
 		{
 			name: "surrounding spaces trimmed",
 			env:  map[string]string{EnvAWSRegion: " ca-central-1\n", EnvSecretsRegion: " us-east-1 "}, //nolint:gosec // G101: region values, not credentials.
-			want: Config{AWSRegion: "ca-central-1", SecretsRegion: "us-east-1"},
+			want: Config{AWSRegion: "ca-central-1", SecretsRegion: "us-east-1", Tokens: noTokens},
 		},
 	}
 	for _, tt := range tests {

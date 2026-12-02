@@ -1,0 +1,71 @@
+package agentd
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+)
+
+type countingSessions struct {
+	calls  int
+	vaults []string
+	err    error
+}
+
+func (s *countingSessions) Vaults(context.Context, string, string) ([]string, error) {
+	s.calls++
+	return s.vaults, s.err
+}
+
+func TestCacheKeepsAnAnswerSixtySeconds(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	next := &countingSessions{vaults: []string{"vlt_1"}}
+	cache := NewCache(next, func() time.Time { return now })
+	ctx := context.Background()
+
+	steps := []struct {
+		name      string
+		after     time.Duration
+		token     string
+		wantCalls int
+	}{
+		{name: "first call reads agentd", token: "tok-a", wantCalls: 1},
+		{name: "same token within 60 s is a hit", after: 59 * time.Second, token: "tok-a", wantCalls: 1},
+		{name: "another token reads agentd", token: "tok-b", wantCalls: 2},
+		{name: "the first answer expires at 60 s", after: time.Second, token: "tok-a", wantCalls: 3},
+	}
+	for _, s := range steps {
+		now = now.Add(s.after)
+		got, err := cache.Vaults(ctx, session, s.token)
+		if err != nil || !slices.Equal(got, []string{"vlt_1"}) {
+			t.Fatalf("%s: Vaults() = %v, %v", s.name, got, err)
+		}
+		if next.calls != s.wantCalls {
+			t.Errorf("%s: agentd calls = %d, want %d", s.name, next.calls, s.wantCalls)
+		}
+	}
+}
+
+func TestCacheKeepsNoRefusal(t *testing.T) {
+	next := &countingSessions{err: ErrRefused}
+	cache := NewCache(next, time.Now)
+	for range 2 {
+		if _, err := cache.Vaults(context.Background(), session, "tok"); err != ErrRefused { //nolint:errorlint // the cache returns the error unwrapped.
+			t.Fatalf("Vaults() error = %v, want ErrRefused", err)
+		}
+	}
+	if next.calls != 2 {
+		t.Errorf("agentd calls = %d, want 2 (refusals are not cached)", next.calls)
+	}
+}
+
+func TestCacheKeysOnSessionToo(t *testing.T) {
+	next := &countingSessions{vaults: []string{"vlt_1"}}
+	cache := NewCache(next, time.Now)
+	_, _ = cache.Vaults(context.Background(), session, "tok")
+	_, _ = cache.Vaults(context.Background(), "sesn_01ZZZZZZZZZZZZZZZZZZZZZZ", "tok")
+	if next.calls != 2 {
+		t.Errorf("agentd calls = %d, want 2 (a token's answer is not reused for another session)", next.calls)
+	}
+}
