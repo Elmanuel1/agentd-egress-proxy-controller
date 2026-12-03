@@ -18,6 +18,7 @@ type Config struct {
 	AWSRegion string
 	// SecretsRegion is rendered as the region of each proxy's secret source.
 	SecretsRegion string
+	Tokens        Tokens
 }
 
 // FromEnv treats a blank value as unset.
@@ -30,5 +31,9 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if secretsRegion == "" {
 		secretsRegion = region
 	}
-	return Config{AWSRegion: region, SecretsRegion: secretsRegion}, nil
+	tokens, err := tokensFromEnv(getenv)
+	if err != nil {
+		return Config{}, err
+	}
+	return Config{AWSRegion: region, SecretsRegion: secretsRegion, Tokens: tokens}, nil
 }

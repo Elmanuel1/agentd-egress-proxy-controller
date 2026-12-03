@@ -21,6 +21,11 @@ func run(getenv func(string) string, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	logger.Info("controller configured", "aws_region", cfg.AWSRegion, "secrets_region", cfg.SecretsRegion)
+	attrs := []any{"aws_region", cfg.AWSRegion, "secrets_region", cfg.SecretsRegion}
+	if cfg.Tokens.Keys != nil {
+		attrs = append(attrs, "token_key_ids", cfg.Tokens.Keys, "agentd_url", cfg.Tokens.AgentdURL.String(),
+			"session_token_ttl", cfg.Tokens.TTL.String())
+	}
+	logger.Info("controller configured", attrs...)
 	return nil
 }
